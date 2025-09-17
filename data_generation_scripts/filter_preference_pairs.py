@@ -1,0 +1,292 @@
+import pandas as pd
+import numpy as np
+import os
+import argparse
+import json
+from tqdm import tqdm
+import ipdb
+from loguru import logger
+from matplotlib import pyplot as plt
+import seaborn as sns
+import matplotlib as mpl
+from matplotlib.ticker import AutoMinorLocator
+
+from evaluation_scripts import system_prompts
+from util_scripts.data_utils import NumpyEncoder
+
+
+def check_word_tuple(df_filtered):
+    """Check if the words in the word tuple are present in both responses (1st and 2nd story)."""
+    keep_rows = []
+    for idx in df_filtered.index:
+        words = df_filtered.loc[idx, "word_tuple"]
+        if type(words) == str:
+            words = words.replace("[", "").replace("]", "").split(",")
+        words = [word.strip() for word in words]
+        resp_1 = df_filtered.loc[idx, "first_story"]
+        resp_2 = df_filtered.loc[idx, "second_story"]
+        keep_row = True
+        for word in words:
+            if (word not in resp_1) or (word not in resp_2):
+                keep_row = False
+                break
+        keep_rows.append(keep_row)
+    df_filtered = df_filtered.loc[keep_rows, :]
+
+    return df_filtered
+
+
+def filter_rule_DivPO(
+    list_data:list[dict],
+    quality_metric:str = "preference_score",
+    diversity_metric:str = "entropy",
+):
+    """
+    Filter the data based on the DivPO method: https://arxiv.org/abs/2501.18101.
+    Briefly, our implementation of the method works as follows: For all responses to a fixed prompt (word tuple):
+        1. Rank the responses according to the quality (preference score)
+        2. Top x% forms the "chosen" pool, bottom x% forms the "rejected" pool (here, top-25 and bottom-25 are first and last quartile, respectively)
+        3. Sort chosen and rejected pools by diversity (entropy, higher values indicate more diversity)
+        4. Preference pair = (chosen: most diverse from chosen pool, rejected: least diverse from rejected pool)
+
+    Args:
+        list_data (list[dict]): List of dictionaries containing the data
+    Returns:
+        pd.DataFrame: Filtered dataframe
+    """
+    final_cols = [
+        "word_tuple", "first_story", "second_story",
+        "1st_entropy", "2nd_entropy",
+        "1st_total_wc", "2nd_total_wc",
+        "1st_preference_score", "2nd_preference_score",
+    ]
+    df_all = pd.DataFrame(list_data)
+
+    # find unique word tuples
+    df_all["word_tuple_str"] = df_all["word_tuple"].apply(lambda x: str(x))
+    unique_word_tuples = df_all["word_tuple_str"].unique().tolist()
+
+    # create a dictionary to store the filtered data
+    df_filtered = {k_: [] for k_ in final_cols}
+    p_bar = tqdm(total=len(unique_word_tuples), desc="DivPO Filtering...")
+    for word_tuple in unique_word_tuples:
+        indices = df_all[df_all["word_tuple_str"] == word_tuple].index
+        all_responses = df_all.loc[indices, "first_story"].tolist() + df_all.loc[indices, "second_story"].tolist()
+        all_rewards = df_all.loc[indices, f"1st_{quality_metric}"].tolist() + df_all.loc[indices, f"2nd_{quality_metric}"].tolist()
+        all_diversity = df_all.loc[indices, f"1st_{diversity_metric}"].tolist() + df_all.loc[indices, f"2nd_{diversity_metric}"].tolist()
+        all_wc = df_all.loc[indices, "1st_total_wc"].tolist() + df_all.loc[indices, "2nd_total_wc"].tolist()
+        df_i = {
+            "responses": all_responses, "quality": all_rewards,
+            "diversity": all_diversity, "total_wc": all_wc}
+        df_i = pd.DataFrame(df_i)
+
+        # find percentiles
+        p_25, p_75 = np.percentile(df_i["quality"], 25), np.percentile(df_i["quality"], 75)
+
+        # find positive pool
+        positive_pool = df_i[df_i["quality"] >= p_75].sort_values(by="diversity", ascending=False)
+        negative_pool = df_i[df_i["quality"] <= p_25].sort_values(by="diversity", ascending=True)
+
+        # add to the filtered data
+        df_filtered["word_tuple"].append(df_all.loc[indices[0], "word_tuple"])
+
+        # rejected response is stored in "1st"
+        df_filtered["first_story"].append(negative_pool["responses"].values[0])
+        df_filtered["1st_entropy"].append(negative_pool["diversity"].values[0])
+        df_filtered["1st_total_wc"].append(negative_pool["total_wc"].values[0])
+        df_filtered["1st_preference_score"].append(negative_pool["quality"].values[0])
+
+        # chosen response is stored in "2nd"
+        df_filtered["second_story"].append(positive_pool["responses"].values[0])
+        df_filtered["2nd_entropy"].append(positive_pool["diversity"].values[0])
+        df_filtered["2nd_total_wc"].append(positive_pool["total_wc"].values[0])
+        df_filtered["2nd_preference_score"].append(positive_pool["quality"].values[0])
+        p_bar.update(1)
+    p_bar.close()
+
+    # to dataframe
+    df_filtered = pd.DataFrame(df_filtered)
+
+    return df_filtered
+
+
+def filter_rule_dns(
+    list_data:list[dict],
+    length_buffer:int = 5,
+    quality_metric:str = "maas_ttr", # or "preference_score"
+    diversity_metric:str = "ttr", # or "entropy"
+):
+    """
+    Filter the data based on the following rules:
+        RULE-1: quality of the second story must be >= 50 percentile
+        RULE-2: diversity of "chosen" must be >= "rejected"
+        RULE-3: quality of "chosen" must be >= "rejected"
+        RULE-4: difference in the length of the two stories must be <= length_buffer
+    
+    Note: 
+        - For D-NS, we use preference_score as the quality metric and entropy as the diversity metric
+        - For D-NS-Lite, we use maas_ttr as the quality metric and ttr as the diversity metric 
+
+    Args:
+        list_data (list[dict]): List of dictionaries containing the data
+        length_buffer (int, optional): Maximum allowed difference in length between the two stories. Defaults
+        quality_metric (str, optional): Metric to use for quality filtering. Defaults to "maas_ttr".
+        diversity_metric (str, optional): Metric to use for diversity filtering. Defaults to "ttr".
+    Returns:
+        pd.DataFrame: Filtered dataframe
+
+    """
+    # convert to dataframe for easy filtering
+    df_all = pd.DataFrame(list_data)
+
+    # filtering the data
+    # RULE-1 ======================================================================
+    # RULE-1: quality of the second story must be >= 50 percentile
+    quality_threshold = max(
+        np.percentile(df_all[f"1st_{quality_metric}"].values, 50),
+        np.percentile(df_all[f"2nd_{quality_metric}"].values, 50)
+    )
+    df_all = df_all[df_all[f"2nd_{quality_metric}"].values >= quality_threshold]
+
+    # RULE-2 =======================================================================
+    # RULE-2: diversity of "chosen" must be >= "rejected"
+    diversity_diff = df_all[f"2nd_{diversity_metric}"].values - df_all[f"1st_{diversity_metric}"].values
+    df_filtered = df_all[diversity_diff >= 0.0]
+
+    # RULE-3 =======================================================================
+    # RULE-3: quality of "chosen" must be >= "rejected"
+    quality_diff = df_filtered[f"2nd_{quality_metric}"].values - df_filtered[f"1st_{quality_metric}"].values
+    df_filtered = df_filtered[quality_diff >= 0.0]
+
+    # RULE-4 =======================================================================
+    # RULE-4: difference in the length of the two stories must be <= length_buffer
+    len_diff = np.abs(df_filtered["2nd_total_wc"].values - df_filtered["1st_total_wc"].values)
+    df_filtered = df_filtered[len_diff <= length_buffer]
+
+    # safe check - make sure that the three words to be included in the stories
+    # are actually present in the stories
+    df_filtered = check_word_tuple(df_filtered)
+
+    # the prompt words should be present in the responses
+    final_cols = [
+        "word_tuple", "first_story", "second_story",
+        "1st_entropy", "2nd_entropy",
+        "1st_total_wc", "2nd_total_wc",
+        "1st_preference_score", "2nd_preference_score",
+    ]
+    df_filtered = df_filtered.loc[:, final_cols]
+
+    return df_filtered
+
+
+def df_to_json(df_in:pd.DataFrame, do_shuffle:bool = True):
+    """Convert the dataframe to a json format suitable for training with DPO."""
+    json_out = {
+        "word_tuple": [],
+        "system_prompt": [],
+        "user_prompt": [],
+        "chosen": [],
+        "rejected": [],
+        "delta_entropy": [],
+        "delta_total_wc": [],
+        "delta_preference_score": [],
+    }
+
+    list_indices = df_in.index.tolist()
+    if do_shuffle:
+        np.random.shuffle(list_indices)
+
+    for idx in list_indices:
+        w_tuple = df_in.loc[idx, "word_tuple"]
+        if type(w_tuple) == str:
+            w_tuple = w_tuple.replace("[", "").replace("]", "").split(",")
+        w_tuple = [word.strip() for word in w_tuple]
+        w_str = f"{w_tuple[0]}, {w_tuple[1]}, {w_tuple[2]}"
+        user_prompt = system_prompts.CWT_QUERY.replace("[THREE_WORDS]", w_str)
+
+        # calculate deltas
+        delta_entropy = df_in.loc[idx, "2nd_entropy"] - df_in.loc[idx, "1st_entropy"]
+        delta_total_wc = df_in.loc[idx, "2nd_total_wc"] - df_in.loc[idx, "1st_total_wc"]
+        delta_preference_score = df_in.loc[idx, "2nd_preference_score"] - df_in.loc[idx, "1st_preference_score"]
+
+        # add to json
+        json_out["word_tuple"].append(df_in.loc[idx, "word_tuple"])
+        json_out["system_prompt"].append(system_prompts.CWT_TASK_DESC)
+        json_out["user_prompt"].append(user_prompt)
+        json_out["chosen"].append(df_in.loc[idx, "second_story"])
+        json_out["rejected"].append(df_in.loc[idx, "first_story"])
+        json_out["delta_entropy"].append(delta_entropy)
+        json_out["delta_total_wc"].append(delta_total_wc)
+        json_out["delta_preference_score"].append(delta_preference_score)
+
+    return json_out
+
+
+def filter_responses(
+    path_read:str,
+    model_name:str,
+    filename_save:str = None,
+    filter_rule:str = "dns-lite", # or "dns" or "divpo"
+    cap_size:int = 3000,
+):
+    # read the data
+    files = os.listdir(os.path.join(path_read, model_name))
+    data = []
+    for file in files:
+        if (file.endswith(".json")) and ("w_metrics" in file):
+            with open(os.path.join(path_read, model_name, file), 'r') as f:
+                data.extend(json.load(f))
+
+    # filter the data
+    if filter_rule == "dns-lite":
+        diversity_metric = "ttr"
+        quality_metric = "maas_ttr"
+        df_filtered = filter_rule_dns(data, length_buffer=5, quality_metric=quality_metric, diversity_metric=diversity_metric)
+        if cap_size is not None:
+            df_filtered["delta_diversity"] = df_filtered[f"2nd_{diversity_metric}"].values - df_filtered[f"1st_{diversity_metric}"].values
+            top_indices = df_filtered.sort_values(by=["delta_diversity"], ascending=False).index[:cap_size]
+            df_filtered = df_filtered.loc[top_indices, :].reset_index(drop=True)
+            
+    elif filter_rule == "dns":
+        diversity_metric = "entropy"
+        quality_metric = "preference_score"
+        df_filtered = filter_rule_dns(data, length_buffer=5, quality_metric=quality_metric, diversity_metric=diversity_metric)
+        if cap_size is not None:
+            df_filtered["delta_diversity"] = df_filtered[f"2nd_{diversity_metric}"].values - df_filtered[f"1st_{diversity_metric}"].values
+            top_indices = df_filtered.sort_values(by=["delta_diversity"], ascending=False).index[:cap_size]
+            df_filtered = df_filtered.loc[top_indices, :].reset_index(drop=True)
+
+    elif filter_rule == "divpo":
+        diversity_metric = "entropy"
+        quality_metric = "preference_score"
+        df_filtered = filter_rule_DivPO(data, quality_metric=quality_metric, diversity_metric=diversity_metric)
+        if cap_size is not None:
+            df_filtered["delta_diversity"] = df_filtered[f"2nd_{diversity_metric}"].values - df_filtered[f"1st_{diversity_metric}"].values
+            top_indices = df_filtered.sort_values(by=["delta_diversity"], ascending=False).index[:cap_size]
+            df_filtered = df_filtered.loc[top_indices, :].reset_index(drop=True)
+
+    # reformat the data to make it ready for DPO training
+    dict_filtered = df_to_json(df_filtered)
+
+    # log the size of the data before and after filtering
+    logger.info(f"Size of data before filtering: {len(data)}")
+    logger.info(f"Size of data after filtering: {len(df_filtered)}")
+
+    # save the data
+    with open(filename_save, 'w') as f:
+        json.dump(dict_filtered, f, indent=4, cls=NumpyEncoder)
+
+    return
+
+
+if __name__ == "__main__":
+    path_read = "/home/public/vdeshpan/creativity/data/DPO/08May2025"
+    model_name = "meta-llama/Llama-3.1-8B-Instruct"
+    #"allenai/OLMo-2-1124-7B-Instruct"
+    #"meta-llama/Llama-3.1-8B-Instruct"
+    path_save = "/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/from_llama/DivPO"
+    #"/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/other_rules/DivPO"
+    #"/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/length_buffer/10_words"
+    os.makedirs(path_save, exist_ok=True)
+    filename_save = os.path.join(path_save, f"DPO_data.json")
+    filter_responses(path_read, model_name, filename_save)
