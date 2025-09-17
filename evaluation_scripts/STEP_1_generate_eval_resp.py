@@ -117,7 +117,6 @@ def generate_responses_for_evaluation(
     for task_group in TASK_GROUPS:
         total_runs += len(TASK_2_SEEDS[task_group[-1]])
     p_bar = tqdm(total=total_runs, desc="Generating Responses...")
-    #for task in prompts_df["tasks"].unique():
     for task_group in TASK_GROUPS:
         df_i = prompts_df[prompts_df["tasks"].isin(task_group)]#== task]
         indices = df_i.index
@@ -131,7 +130,6 @@ def generate_responses_for_evaluation(
         generation_config.max_new_tokens = max_new_tokens
 
         # generate the text
-        #for seed in TASK_2_SEEDS[task]:
         for seed in TASK_2_SEEDS[task_group[-1]]:
             set_seed(seed)
             list_responses = model_utils.inference_(
