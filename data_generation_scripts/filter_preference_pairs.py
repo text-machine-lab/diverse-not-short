@@ -112,7 +112,7 @@ def filter_rule_DivPO(
 
 def filter_rule_dns(
     list_data:list[dict],
-    length_buffer:int = 5,
+    length_buffer:int = 5, 
     quality_metric:str = "maas_ttr", # or "preference_score"
     diversity_metric:str = "ttr", # or "entropy"
 ):
@@ -129,7 +129,7 @@ def filter_rule_dns(
 
     Args:
         list_data (list[dict]): List of dictionaries containing the data
-        length_buffer (int, optional): Maximum allowed difference in length between the two stories. Defaults
+        length_buffer (int, optional): Maximum allowed difference in length (num. of words) between the two stories. Defaults to 5.
         quality_metric (str, optional): Metric to use for quality filtering. Defaults to "maas_ttr".
         diversity_metric (str, optional): Metric to use for diversity filtering. Defaults to "ttr".
     Returns:
