@@ -172,8 +172,7 @@ def evaluate_responses(
     del reward_model, reward_tokenizer, loader
     torch.cuda.empty_cache()
 
-    # Measure other metrics -----------------------------------------------------------------
-    # response -> number of words
+    # Measure other metrics ---------------------------------------------------------------------------
     dset_ = Dataset.from_dict({"generated_text": list_responses})
     def wrapper_fn(instances):
         text = instances["generated_text"]
@@ -205,8 +204,8 @@ def generate_two_stories_sequentially(
     max_new_tokens=512,
     temperature=1.0,
     seed=42,
-    path_save="/home/public/vdeshpan/creativity/data/DPO_04May2025",
-    filename_read="/home/public/vdeshpan/creativity/dpo_scripts/words_for_creative_writing_prompt.txt",
+    path_save="./generated_data",
+    filename_read="./../words_for_creative_writing_prompt.txt",
 ):
     """ Generate two stories sequentially for each word tuple.
     For each word tuple, we generate `num_return_sequences` stories for the first story.
