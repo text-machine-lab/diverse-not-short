@@ -1,5 +1,4 @@
 from loguru import logger
-import pandas as pd
 import random
 import json
 import os
@@ -338,8 +337,8 @@ if __name__ == "__main__":
     parser.add_argument("--num_return_sequences", type=int, default=10, help="Number of return sequences.")
     parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum number of new tokens to generate.")
     parser.add_argument("--temperature", type=float, default=1.0, help="Temperature for generation.")
-    parser.add_argument("--path_save", type=str, default="/home/public/vdeshpan/creativity/data/DPO/08May2025", help="Path to save the results.")
-    parser.add_argument("--filename_read", type=str, default="/home/public/vdeshpan/creativity/dpo_scripts/words_for_creative_writing_prompt.txt", help="Path to the file with words for prompts.")
+    parser.add_argument("--path_save", type=str, default="./generated_data", help="Path to save the results.")
+    parser.add_argument("--filename_read", type=str, default="./../words_for_creative_writing_prompt.txt", help="Path to the file with words for prompts.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility.")
     args = parser.parse_args()
 

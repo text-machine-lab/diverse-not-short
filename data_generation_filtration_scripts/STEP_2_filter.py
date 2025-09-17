@@ -1,15 +1,10 @@
 import pandas as pd
 import numpy as np
 import os
-import argparse
 import json
 from tqdm import tqdm
 import ipdb
 from loguru import logger
-from matplotlib import pyplot as plt
-import seaborn as sns
-import matplotlib as mpl
-from matplotlib.ticker import AutoMinorLocator
 
 from evaluation_scripts import system_prompts
 from util_scripts.data_utils import NumpyEncoder
