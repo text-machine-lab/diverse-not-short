@@ -280,13 +280,9 @@ def filter_responses(
 
 
 if __name__ == "__main__":
-    path_read = "/home/public/vdeshpan/creativity/data/DPO/08May2025"
+    path_read = "./generated_data"
     model_name = "meta-llama/Llama-3.1-8B-Instruct"
-    #"allenai/OLMo-2-1124-7B-Instruct"
-    #"meta-llama/Llama-3.1-8B-Instruct"
-    path_save = "/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/from_llama/DivPO"
-    #"/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/other_rules/DivPO"
-    #"/home/public/vdeshpan/creativity/data/DPO/08May2025/for_experiments/length_buffer/10_words"
+    path_save = "."
     os.makedirs(path_save, exist_ok=True)
     filename_save = os.path.join(path_save, f"DPO_data.json")
     filter_responses(path_read, model_name, filename_save)
