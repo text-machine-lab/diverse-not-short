@@ -25,7 +25,7 @@ def get_three_word_tuples(word_list, num_tuples=5):
     return tuples_out
 
 
-def get_messages_for_1st_story(list_three_word_tuples):
+def get_messages_for_1st_story(list_three_word_tuples:list):
     """ Create chat messages for generating the 1st story. """
     messages = []
     for word_tuple in list_three_word_tuples:
@@ -38,7 +38,7 @@ def get_messages_for_1st_story(list_three_word_tuples):
     return messages
 
 
-def get_messages_for_2nd_story(list_three_word_tuples, list_1st_stories):
+def get_messages_for_2nd_story(list_three_word_tuples:list, list_1st_stories:list):
     """ Create chat messages for generating the 2nd story. """
     messages = []
     for idx, word_tuple in enumerate(list_three_word_tuples):
@@ -247,6 +247,9 @@ def generate_two_stories_sequentially(
         with open(filename_save, "r") as f:
             data_save = json.load(f)
         return data_save
+    
+    # sample words for prompts
+    sampled_word_tuples = get_three_word_tuples(words, num_tuples=num_word_tuples)
 
     # load model
     model, tokenizer = model_utils.load_model(model_name_or_path, device_index=device_index)
@@ -262,11 +265,8 @@ def generate_two_stories_sequentially(
         use_cache=True, return_dict_in_generate=False,
     )
 
-    # sample words for prompts
-    sampled_word_tuples = get_three_word_tuples(words, num_tuples=num_word_tuples)
-
     # first strories
-    messages_1st = get_messages_for_1st_story(sampled_word_tuples)
+    messages_1st = get_messages_for_1st_story(list_three_word_tuples=sampled_word_tuples)
     prompts_1st = [tokenizer.apply_chat_template(msg, tokenize=False, add_generation_prompt=True) for msg in messages_1st]
     loader_1st = data_utils.list_to_dataloader(
         list_of_strs=prompts_1st, tokenizer=tokenizer,
@@ -286,7 +286,9 @@ def generate_two_stories_sequentially(
     logger.warning(f"Generated 1st stories!!!")
 
     # second stories
-    messages_2nd = get_messages_for_2nd_story(responses_1st["word_tuples"], responses_1st["generated_texts"])
+    messages_2nd = get_messages_for_2nd_story(
+        list_three_word_tuples=responses_1st["word_tuples"], 
+        list_1st_stories=responses_1st["generated_texts"])
     prompts_2nd = []
     for msg in messages_2nd:
         p_i = tokenizer.apply_chat_template(msg, tokenize=False, add_generation_prompt=True)
@@ -401,7 +403,7 @@ if __name__ == "__main__":
     filename_save = os.path.join(
         args.path_save, 
         args.model_name_or_path, 
-        f"preference_pairs_with_metrics_w_metrics_seed_{args.seed}.json"
+        f"preference_pairs_w_metrics_seed_{args.seed}.json"
     )
     with open(filename_save, "w") as f:
         json.dump(preference_pairs, f, indent=4)
