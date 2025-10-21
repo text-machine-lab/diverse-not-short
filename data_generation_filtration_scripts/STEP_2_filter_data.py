@@ -5,6 +5,7 @@ import json
 from tqdm import tqdm
 import ipdb
 from loguru import logger
+import argparse
 
 from evaluation_scripts import system_prompts
 from util_scripts.data_utils import NumpyEncoder
@@ -218,18 +219,17 @@ def df_to_json(df_in:pd.DataFrame, do_shuffle:bool = True):
 
 
 def filter_responses(
-    path_read:str,
-    model_name:str,
-    filename_save:str = None,
+    path_read_dir:str,
+    path_save_file:str = None,
     filter_rule:str = "dns-lite", # or "dns" or "divpo"
     cap_size:int = 3000,
 ):
     # read the data
-    files = os.listdir(os.path.join(path_read, model_name))
+    files = os.listdir(path_read_dir)
     data = []
     for file in files:
         if (file.endswith(".json")) and ("w_metrics" in file):
-            with open(os.path.join(path_read, model_name, file), 'r') as f:
+            with open(os.path.join(path_read_dir, file), 'r') as f:
                 data.extend(json.load(f))
 
     # filter the data
@@ -259,6 +259,9 @@ def filter_responses(
             df_filtered["delta_diversity"] = df_filtered[f"2nd_{diversity_metric}"].values - df_filtered[f"1st_{diversity_metric}"].values
             top_indices = df_filtered.sort_values(by=["delta_diversity"], ascending=False).index[:cap_size]
             df_filtered = df_filtered.loc[top_indices, :].reset_index(drop=True)
+        
+    else:
+        raise ValueError(f"Unknown filter rule: {filter_rule}")
 
     # reformat the data to make it ready for DPO training
     dict_filtered = df_to_json(df_filtered)
@@ -268,16 +271,28 @@ def filter_responses(
     logger.info(f"Size of data after filtering: {len(df_filtered)}")
 
     # save the data
-    with open(filename_save, 'w') as f:
+    with open(path_save_file, 'w') as f:
         json.dump(dict_filtered, f, indent=4, cls=NumpyEncoder)
 
     return
 
 
+def arg_parser():
+    parser = argparse.ArgumentParser(description="Filter the generated data based on quality and diversity metrics.")
+    parser.add_argument("--path_read_dir", type=str, required=True, help="Path to the directory containing the generated data files.")
+    parser.add_argument("--path_save_file", type=str, required=True, help="Path to save the filtered data file.")
+    parser.add_argument("--filter_rule", type=str, default="dns-lite", choices=["dns-lite", "dns", "divpo"], help="Filtering rule to apply.")
+    parser.add_argument("--cap_size", type=int, default=3000, help="Maximum size of the filtered dataset.")
+    args = parser.parse_args()
+    return args
+
+
 if __name__ == "__main__":
-    path_read = "./generated_data"
-    model_name = "meta-llama/Llama-3.1-8B-Instruct"
-    path_save = "."
-    os.makedirs(path_save, exist_ok=True)
-    filename_save = os.path.join(path_save, f"DPO_data.json")
-    filter_responses(path_read, model_name, filename_save)
+    args = arg_parser()
+    os.makedirs(os.path.dirname(args.path_save_file), exist_ok=True)
+    filter_responses(
+        path_read_dir=args.path_read_dir,
+        path_save_file=args.path_save_file,
+        filter_rule=args.filter_rule,
+        cap_size=args.cap_size,
+    )
