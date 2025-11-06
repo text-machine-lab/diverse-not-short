@@ -205,7 +205,7 @@ def generate_two_stories_sequentially(
     temperature=1.0,
     seed=42,
     path_save="./generated_data",
-    filename_read="./../words_for_creative_writing_prompt.txt",
+    filename_wordlist="./../util_scripts/wordlist_train.txt",
 ):
     """ Generate two stories sequentially for each word tuple.
     For each word tuple, we generate `num_return_sequences` stories for the first story.
@@ -238,7 +238,7 @@ def generate_two_stories_sequentially(
     filename_save = os.path.join(path_save, model_name_or_path)
     os.makedirs(filename_save, exist_ok=True)
     filename_save = os.path.join(filename_save, f"preference_pairs_seed_{seed}.json")
-    with open(filename_read, "r") as f:
+    with open(filename_wordlist, "r") as f:
         words = json.load(f)
 
     # return the data if it already exists
@@ -339,7 +339,7 @@ if __name__ == "__main__":
     parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum number of new tokens to generate.")
     parser.add_argument("--temperature", type=float, default=1.0, help="Temperature for generation.")
     parser.add_argument("--path_save", type=str, default="./generated_data", help="Path to save the results.")
-    parser.add_argument("--filename_read", type=str, default="./../words_for_creative_writing_prompt.txt", help="Path to the file with words for prompts.")
+    parser.add_argument("--filename_wordlist", type=str, default="./../util_scripts/wordlist_train.txt", help="Path to the file with words for prompts.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility.")
     args = parser.parse_args()
 
@@ -359,8 +359,8 @@ if __name__ == "__main__":
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
         path_save=args.path_save,
-        filename_read=args.filename_read,
         seed=args.seed,
+        filename_wordlist=args.filename_wordlist,
     )
 
     # reshape the data for evaluation
