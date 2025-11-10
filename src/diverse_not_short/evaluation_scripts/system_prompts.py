@@ -74,7 +74,7 @@ def prepare_personas(dataset_name="proj-persona/PersonaHub", dataset_config="per
     personas = load_dataset(dataset_name, dataset_config, split="train")["persona"][:num_personas]
     return personas
 
-#"""
+
 def prepare_evaluation_prompts(tokennizer=None, return_messages=True, num_personas=0):
     # Initial validation
     if (tokennizer is None) and (not return_messages):

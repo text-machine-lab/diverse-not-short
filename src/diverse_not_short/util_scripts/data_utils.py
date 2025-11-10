@@ -42,6 +42,37 @@ def list_to_dataloader(
     return dataloader
 
 
+def from_json_to_dict(response: str) -> dict:
+    """
+    Extract a persona dictionary from a model's response that includes JSON.
+    Handles slight formatting issues like escape characters and newlines.
+    """
+    try:
+        # Use regex to extract JSON-like block
+        match = re.search(r'\{.*?\}', response, re.DOTALL)
+        if not match:
+            raise ValueError("No JSON object found in response.")
+        json_str = match.group(0)
+        cleaned = json_str.replace('\n', '').replace("‘", "\"").replace("’", "\"").replace("“", "\"").replace("”", "\"")
+        data = json.loads(cleaned)
+        return data
+
+    except Exception as e:
+        return {}
+
+
+def create_pairs(
+        num_elements_in_corpus: int,
+        num_pairs_ub: int = 1000,
+    ):
+    indices = [i for i in range(num_elements_in_corpus)]
+    pairs = [(i, j) for i in indices for j in indices if i < j]
+    if len(pairs) > num_pairs_ub:
+        np.random.shuffle(pairs)
+        pairs = pairs[:num_pairs_ub]
+    return pairs
+
+
 def log_rank_0(msg, warning=False):
     if torch.distributed.is_initialized():
         if torch.distributed.get_rank() == 0:

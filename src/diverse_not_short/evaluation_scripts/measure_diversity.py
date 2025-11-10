@@ -13,7 +13,7 @@ import ipdb
 import torch
 from transformers import (AutoModel, AutoTokenizer, AutoModelForSequenceClassification, AutoConfig)
 
-from util_scripts import data_utils, eval_utils
+from diverse_not_short.util_scripts import data_utils, eval_utils
 
 
 def create_result_tables(
@@ -55,11 +55,13 @@ def create_result_tables(
     res_table_sample_level = {"model_name": []}
     for task, metrics in task2met_sample_level.items():
         for metric in metrics:
+            if not metric in df_sample_level.columns: continue
             res_table_sample_level[f"{task}_{metric}"] = []
     for model_name in df_sample_level["model_name"].unique():
         for task, metrics in task2met_sample_level.items():
             df_i = df_sample_level[(df_sample_level["model_name"] == model_name) & (df_sample_level["tasks"] == task)]
             for metric in metrics:
+                if not metric in df_i.columns: continue
                 vals = df_i[metric].values
                 vals_avg = np.mean(vals)
                 vals_std = np.std(vals)
@@ -341,6 +343,7 @@ def get_sample_level_measurements(
     device_index:int=None,
 
     # mostly fixed
+    decile_map:pd.DataFrame=None,
     response_column_name:str="generated_texts",
     dsi_model_name_or_path:str="bert-base-uncased",
     encoder_model_name_or_path:str="jinaai/jina-embeddings-v3",
@@ -356,6 +359,7 @@ def get_sample_level_measurements(
         3. DSI-based measurements (using a pre-trained DSI model)
         4. Reward model-based measurements (using pre-trained reward models)
         5. Encoder model-based measurements (cosine similarity between input and response embeddings)
+        6. Calculate decile values for various diversity and quality metrics
     
     Args:
         list_responses (list): List of response texts.
@@ -390,7 +394,7 @@ def get_sample_level_measurements(
     }
 
     # progress bar
-    if verbose: p_bar = tqdm(total=4, desc="Sample-Level Evaluation...")
+    if verbose: p_bar = tqdm(total=5, desc="Sample-Level Evaluation...")
 
     # all column names without any metrics
     column_names = list(dict_responses.keys())
@@ -458,8 +462,8 @@ def get_sample_level_measurements(
 
     # REWARD MODEL-BASED MEASUREMENT ---------------------------------------------------------
     reward_model_names = [
-        "Skywork/Skywork-Reward-Llama-3.1-8B-v0.2", # arxiv.org/abs/2410.18451
         "RLHFlow/ArmoRM-Llama3-8B-v0.1", # arxiv.org/abs/2406.12845
+        #"Skywork/Skywork-Reward-Llama-3.1-8B-v0.2", # arxiv.org/abs/2410.18451
         #"nicolinho/QRM-Gemma-2-27B", # quantile reg. for dist. reward: arxiv.org/abs/2409.10164
     ]
 
@@ -575,6 +579,38 @@ def get_sample_level_measurements(
     del enc_model, enc_tokenizer, p_enc, r_enc
     torch.cuda.empty_cache()
 
+    # CALCULATE DECILE VALUES ---------------------------------------------------------
+    if decile_map is not None:
+        # only for CWT task
+        metric_names_for_deciles = [
+            'ttr', 'maas_ttr', 'hdd',
+            'mtld_ma_bid', 'mtld_ma', 'mtld',
+            'mattr', 'reward_RLHFlow/ArmoRM-Llama3-8B-v0.1',
+        ]
+        df_measurements = pd.DataFrame(dict_responses)
+        deciles_dict = {f"{metric}_decile": [] for metric in metric_names_for_deciles}
+        for idx in df_measurements.index:
+            if df_measurements.loc[idx, "tasks"] != "CWT":
+                for metric in metric_names_for_deciles:
+                    deciles_dict[f"{metric}_decile"].append(-100)
+                continue
+
+            # iterate over each metric
+            for metric in metric_names_for_deciles:
+                metric_value = df_measurements.loc[idx, metric]
+                decile_value = eval_utils.get_decile(
+                    metric=metric if not "reward_" in metric else "preference_score", 
+                    metric_value=metric_value, 
+                    length=df_measurements.loc[idx, "total_wc"],
+                    decile_map=decile_map,
+                )
+                deciles_dict[f"{metric}_decile"].append(decile_value)
+        dict_responses.update(deciles_dict)
+    
+    # progress
+    if verbose: p_bar.update(1)
+    # ----------------------------------------------------------------------------
+
     # remove the original columns, so we only return the metrics
     #for col in column_names:
     #    dict_responses.pop(col)
@@ -600,6 +636,7 @@ def start_response_evaluation(
     verbose: bool = True,
     do_save: bool = True,
     dir_save: str = "",
+    decile_map: pd.DataFrame = None,
 ):
     """
     Start the evaluation of the responses.
@@ -622,6 +659,7 @@ def start_response_evaluation(
         enc_batch_size=enc_batch_size,
         reward_batch_size=reward_batch_size,
         verbose=verbose,
+        decile_map=decile_map,
     )
     df_sample_level_results = pd.DataFrame(sample_level_results)
     df_sample_level_results["model_name"] = list_models
@@ -674,6 +712,7 @@ if __name__ == "__main__":
     args.add_argument("--dsi_model_name_or_path", type=str, default="bert-large-uncased", help="Path to the DSI model.")
     args.add_argument("--encoder_model_name_or_path", type=str, default="jinaai/jina-embeddings-v3", help="Path to the encoder model.")
     args.add_argument("--response_column_name", type=str, default="generated_texts", help="Column name for the responses.")
+    args.add_argument("--path_decile_map", type=str, default="", help="Path to the decile map CSV file.")
     args = args.parse_args()
     args.path_read = os.path.dirname(args.path_eval_responses)
 
@@ -689,6 +728,12 @@ if __name__ == "__main__":
         dict_responses = json.load(f)
     dict_responses["model"] = [args.model_name] * len(dict_responses["generated_texts"])
 
+    # read decile map
+    decile_map = None
+    if os.path.exists(args.path_decile_map):
+        decile_map = pd.read_csv(args.path_decile_map)
+        data_utils.log_rank_0(f"Decile map loaded from {args.path_decile_map}")
+
     # start the evaluation
     df_sample_level, df_corpus_level = start_response_evaluation(
         list_models=dict_responses["model"],
@@ -696,7 +741,7 @@ if __name__ == "__main__":
         list_tasks=dict_responses["tasks"],
         list_labels=dict_responses["labels"],
         list_inputs_wo_special_tokens=dict_responses["inputs_wo_special_tokens"],
-        device_index=args.device_index,
+        device_index=int(args.device_index) if args.device_index is not None else 0,
         dir_save=args.path_read,
 
         # mostly fixed
@@ -704,4 +749,5 @@ if __name__ == "__main__":
         response_column_name=args.response_column_name,
         dsi_model_name_or_path=args.dsi_model_name_or_path,
         encoder_model_name_or_path=args.encoder_model_name_or_path,
+        decile_map=decile_map,
     )

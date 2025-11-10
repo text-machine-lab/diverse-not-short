@@ -7,8 +7,8 @@ import ipdb
 
 from transformers import (GenerationConfig, set_seed)
 
-from evaluation_scripts import system_prompts
-from util_scripts import model_utils, data_utils
+from diverse_not_short.evaluation_scripts import system_prompts
+from diverse_not_short.util_scripts import model_utils, data_utils
 
 # some variables
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -164,7 +164,7 @@ def generate_responses_for_evaluation(
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
-    args.add_argument("--model_name_or_path", type=str, default="", help="Path to the generator model.")
+    args.add_argument("--model_name_or_path", type=str, default=None, help="Path to the generator model.")
     args.add_argument("--device_index", type=int, default=0, help="Device index to use.")
     args.add_argument("--eval_batch_size", type=int, default=768, help="Batch size for evaluation.")
     args.add_argument("--save_filename", type=str, default=None, help="Filename to save the generated responses.")

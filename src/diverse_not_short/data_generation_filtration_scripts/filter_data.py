@@ -7,8 +7,8 @@ import ipdb
 from loguru import logger
 import argparse
 
-from evaluation_scripts import system_prompts
-from util_scripts.data_utils import NumpyEncoder
+from diverse_not_short.evaluation_scripts import system_prompts
+from diverse_not_short.util_scripts.data_utils import NumpyEncoder
 
 
 def check_word_tuple(df_filtered):
@@ -166,8 +166,10 @@ def filter_rule_dns(
     # the prompt words should be present in the responses
     final_cols = [
         "word_tuple", "first_story", "second_story",
-        "1st_entropy", "2nd_entropy",
         "1st_total_wc", "2nd_total_wc",
+        f"1st_{diversity_metric}", f"2nd_{diversity_metric}",
+        f"1st_{quality_metric}", f"2nd_{quality_metric}",
+        "1st_entropy", "2nd_entropy",
         "1st_preference_score", "2nd_preference_score",
     ]
     df_filtered = df_filtered.loc[:, final_cols]
@@ -281,8 +283,19 @@ def arg_parser():
     parser = argparse.ArgumentParser(description="Filter the generated data based on quality and diversity metrics.")
     parser.add_argument("--path_read_dir", type=str, required=True, help="Path to the directory containing the generated data files.")
     parser.add_argument("--path_save_file", type=str, required=True, help="Path to save the filtered data file.")
-    parser.add_argument("--filter_rule", type=str, default="dns-lite", choices=["dns-lite", "dns", "divpo"], help="Filtering rule to apply.")
+    parser.add_argument("--filter_rule", type=str, default="dns-lite", choices=["dns-lite", "dns", "divpo", None], help="Filtering rule to apply.")
     parser.add_argument("--cap_size", type=int, default=3000, help="Maximum size of the filtered dataset.")
+
+    # some additional arguments for specifying the keys related to "response", "diversity", "quality", and "length"
+    parser.add_argument("--prompt_key", type=str, default="word_tuple", help="Key for the prompt in the data dictionary.")
+    parser.add_argument("--1st_response_key", type=str, default="first_story", help="Key for the first response in the data dictionary.")
+    parser.add_argument("--2nd_response_key", type=str, default="second_story", help="Key for the second response in the data dictionary.")
+    parser.add_argument("--1st_diversity_metric", type=str, default=None, help="Key to find diversity measurement of the first response in a pair to be compared.")
+    parser.add_argument("--2nd_diversity_metric", type=str, default=None, help="Key to find diversity measurement of the second response in a pair to be compared.")
+    parser.add_argument("--1st_quality_metric", type=str, default=None, help="Key to find quality measurement of the first response in a pair to be compared.")
+    parser.add_argument("--2nd_quality_metric", type=str, default=None, help="Key to find quality measurement of the second response in a pair to be compared.")
+    parser.add_argument("--1st_length_metric", type=str, default="1st_total_wc", help="Key to find length measurement of the first response in a pair to be compared.")
+    parser.add_argument("--2nd_length_metric", type=str, default="2nd_total_wc", help="Key to find length measurement of the second response in a pair to be compared.")
     args = parser.parse_args()
     return args
 
@@ -290,9 +303,13 @@ def arg_parser():
 if __name__ == "__main__":
     args = arg_parser()
     os.makedirs(os.path.dirname(args.path_save_file), exist_ok=True)
-    filter_responses(
-        path_read_dir=args.path_read_dir,
-        path_save_file=args.path_save_file,
-        filter_rule=args.filter_rule,
-        cap_size=args.cap_size,
-    )
+    if args.filter_rule is not None:
+        filter_responses(
+            path_read_dir=args.path_read_dir,
+            path_save_file=args.path_save_file,
+            filter_rule=args.filter_rule,
+            cap_size=args.cap_size,
+        )
+    else:
+        # users can leverage filter_rule_dns() to conduct filtering with custom keys
+        raise NotImplementedError("Custom filtering with user-specified keys is not implemented in the main function.")

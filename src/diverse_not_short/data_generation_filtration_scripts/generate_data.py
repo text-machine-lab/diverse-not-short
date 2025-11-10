@@ -11,8 +11,8 @@ from transformers import (
     GenerationConfig, set_seed,
     AutoTokenizer, AutoModelForSequenceClassification)
 
-from util_scripts import eval_utils, model_utils, data_utils
-from evaluation_scripts import system_prompts
+from diverse_not_short.util_scripts import eval_utils, model_utils, data_utils
+from diverse_not_short.evaluation_scripts import system_prompts
 
 
 def get_three_word_tuples(word_list, num_tuples=5):

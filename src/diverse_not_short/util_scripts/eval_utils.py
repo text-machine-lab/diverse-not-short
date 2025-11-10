@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import string
 import spacy
+import textdescriptives as td
 from nltk.tokenize.punkt import PunktSentenceTokenizer
 from tqdm import tqdm
 import ipdb
@@ -10,8 +11,7 @@ from lexical_diversity import lex_div as ld
 import torch
 from transformers import set_seed
 
-from util_scripts import data_utils
-
+from diverse_not_short.util_scripts import data_utils
 
 # Load the SpaCy model only once
 SPACY_PIPE = spacy.load("en_core_web_sm")
@@ -216,6 +216,57 @@ def get_count_based_stats(text):
     D["mattr"] = ld.mattr(text)
 
     return D
+
+
+def get_decile(
+        metric:str, 
+        metric_value:float, 
+        length:int,
+        decile_map:pd.DataFrame,
+    ):
+
+    """
+    Given a measurement (of diversity or some other metric) and the length of the response (number of words),
+    this function returns the decile (0-9) of the measurement based on the decile map (decile_map). The decile
+    map is pre-calculate using a large corpus of model responses.
+    decile_map must have the following columns:
+        - metric: str, name of the metric
+        - total_wc: int, length of the response (number of words)
+        - 10%, 20%, ..., 90%: float, decile values for the metric
+
+    Input:
+        metric: str, name of the metric (should be one of the columns in decile_map)
+        metric_value: float, value of the metric for which we want to find the decile
+        length: int, length of the response (number of words)
+        decile_map: pd.DataFrame, decile map containing the decile values for different lengths
+
+    Output:
+        decile: int, decile (0-9) of the metric_value for the given length
+    """
+
+    # focus on the specified metric
+    df_ = decile_map[decile_map['metric'] == metric]
+
+    # check if "length" is present in the decile map
+    # if not, consider the closest length
+    wc_set = set(df_["total_wc"].values.tolist())
+    if length in wc_set:
+        df_ = df_[df_["total_wc"] == length]
+    else:
+        # find closest length
+        df_["diff"] = np.abs(df_.loc[:, "total_wc"].values - length)
+        df_ = df_.sort_values(by="diff")
+        df_ = df_.head(1)
+    assert df_.shape[0] == 1, f"Error: {metric} {length} not found in decile map"
+
+    # iterate over deciles to find the appropriate decile
+    decile = -1
+    for t_ in ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%"]:
+        decile += 1
+        if metric_value <= df_[t_].values[0]:
+            break
+
+    return decile
 
 
 def encode_for_dsi(

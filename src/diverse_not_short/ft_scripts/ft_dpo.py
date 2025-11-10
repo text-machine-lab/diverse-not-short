@@ -28,7 +28,7 @@ import ipdb
 from datasets import Dataset
 import wandb
 from peft import LoraConfig, TaskType
-from util_scripts import data_utils, model_utils
+from diverse_not_short.util_scripts import data_utils, model_utils
 
 
 # Define and parse arguments.
