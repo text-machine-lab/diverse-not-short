@@ -1,6 +1,8 @@
 # Diverse, not Short: A Length-Controlled Data Selection Strategy for Improving Response Diversity of Language Models
 
-This repository corresponds to our study on boosting response diversity of LLMs, presented at EMNLP 2025 (https://aclanthology.org/2025.emnlp-main.1721/). 
+This repository corresponds to our study on boosting response diversity of LLMs, presented at EMNLP 2025.
+- [PAPER](https://aclanthology.org/2025.emnlp-main.1721/)
+- [DATASET](https://huggingface.co/datasets/text-machine-lab/diverse-not-short)
 
 
 ## Key Findings
@@ -15,13 +17,28 @@ This repository corresponds to our study on boosting response diversity of LLMs,
 </p>
 
 1. While curating preference optimization data to boost diversity, it it crucial to form preference pairs with same/comparable length.
-2. Our preference data (https://huggingface.co/datasets/text-machine-lab/diverse-not-short), improves response diversity across four creative writing tasks with only 3k, high-quality preference pairs.
+2. Our [preference data](https://huggingface.co/datasets/text-machine-lab/diverse-not-short), improves response diversity across four creative writing tasks with only 3k, high-quality preference pairs.
 3. We propose a diversity metric, Diversity Decile, that provides length-adjusted view of diversity.
 
 
 ## Important Files
 
-We present bash scripts to reproduce our entire pipeline step-by-step (`./src/diverse_not_short/bash_script`). There are five main steps we adopted,
+```
+.
+├── src/diverse_not_short/
+│   ├── bash_scripts/               # Contains step-by-step implemetation
+│   ├── data_gen.../                # Generation and filtration of pref. pairs
+│   ├── ft_scripts/                 # DPO training with TRL trainer
+│   ├── evaluation_scripts/
+│   │   └── system_prompts.py       # Evaluation prompts for 4 creative tasks
+│   └── util_scripts/               # Helpers (evaluation, filtering, etc.)
+├── data/
+│   ├── raw_data/
+│   │   └── SAMPLE_INSTANCE.json    # Example instance & required keys
+│   └── decile_map.csv              # Observed decile distribution (≈800k responses)
+└── README.md
+```
+
 
 1. Data generation: This step is optional. If you already have some preference dataset, you can skip this step. However, make sure you have length, diversity and quality measurements available in this preference data. If you don't have the measurements then please use `evaluate_responses()` function to measure length, diversity and quality. If you don't have prefrence data, you can use `bash_script/STEP_1_gen_data_from_seq_prompting.sh` to generate data and measure all metric required for filtering. The code is setup to produce dataset for story writing task, refer to the prompts here. 
 
