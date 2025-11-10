@@ -1,7 +1,10 @@
 
 
 
-# Diverse, not Short: A Length-Controlled Data Selection Strategy for Improving Response Diversity of Language Models
+<h1 align="center">
+  Diverse, not Short:<br>
+  A Length-Controlled Data Selection Strategy for Improving Response Diversity of Language Models
+</h1>
 
 <p align="center">
   <!-- EMNLP paper badge (indigo) -->
