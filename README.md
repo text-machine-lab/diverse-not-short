@@ -4,8 +4,21 @@
 # Diverse, not Short: A Length-Controlled Data Selection Strategy for Improving Response Diversity of Language Models
 
 <p align="center">
-    <a href="https://aclanthology.org/2025.emnlp-main.1721/"><img alt="Paper" src="https://img.shields.io/endpoint?url=https://huggingface.co/api/shields/models&color=brightgreen"></a>
-    <a href="https://huggingface.co/datasets/text-machine-lab/diverse-not-short"><img alt="Dataset" src="https://img.shields.io/circleci/build/github/huggingface/transformers/main"></a>
+  <!-- EMNLP paper badge -->
+  <a href="https://aclanthology.org/2025.emnlp-main.1721/">
+    <img
+      alt="EMNLP 2025 Paper"
+      src="https://img.shields.io/badge/EMNLP%202025-Paper-blue?style=for-the-badge"
+    />
+  </a>
+
+  <!-- HF dataset badge -->
+  <a href="https://huggingface.co/datasets/text-machine-lab/diverse-not-short">
+    <img
+      alt="HF Dataset"
+      src="https://img.shields.io/badge/HF-Dataset-black?logo=huggingface&logoColor=white&style=for-the-badge"
+    />
+  </a>
 </p>
 
 This repository corresponds to our study on boosting response diversity of LLMs, presented at EMNLP 2025.
